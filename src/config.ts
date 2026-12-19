@@ -2,13 +2,17 @@ import fs from "node:fs";
 
 if (fs.existsSync(".env")) process.loadEnvFile(".env");
 
-const env = (name: string, fallback = "") => (process.env[name] ?? fallback).trim();
+const env = (name: string, fallback = "") => (process.env[name] || fallback).trim(); // empty = not set
 
 export const config = {
+  // "ollama" = free model on this computer; "anthropic" = Claude via API (paid, more accurate).
+  provider: env("JUDGE_PROVIDER", "ollama") as "ollama" | "anthropic",
+  ollamaUrl: env("OLLAMA_URL", "http://127.0.0.1:11434"),
   // Model used as the judge. Change it after running `npm run calibra`.
-  model: env("JUDGE_MODEL", "claude-opus-5-5"),
+  model: env("JUDGE_MODEL", env("JUDGE_PROVIDER", "ollama") === "ollama" ? "gemma3:4b" : "claude-opus-5-5"),
   effort: env("JUDGE_EFFORT", "low") as "low" | "medium" | "high",
-  samples: Number(env("JUDGE_SAMPLES", "3")),
+  // The local model at temperature 0 always gives the same answer: one vote is enough.
+  samples: Number(env("JUDGE_SAMPLES", env("JUDGE_PROVIDER", "ollama") === "ollama" ? "1" : "3")),
 
   // --- Live bot only (src/bot.ts) ---
   // Group JID (…@g.us). Leave empty the first time and type !id in the group.

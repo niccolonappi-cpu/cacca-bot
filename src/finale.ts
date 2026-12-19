@@ -1,4 +1,5 @@
 /** Monthly final by hand (normally `npm run importa` does it on its own):  npm run finale -- 2027-01 */
+import "./errori.js";
 import { setMeta } from "./db.js";
 import { runFinal } from "./leaderboard.js";
 

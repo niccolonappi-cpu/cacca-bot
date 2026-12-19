@@ -3,8 +3,11 @@ import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { config } from "./config.js";
+import { ollamaJson, type OllamaMessage } from "./ollama.js";
 
-const client = new Anthropic();
+// Created on first use: with the local judge (Ollama) no API key is needed.
+let anthropic: Anthropic | null = null;
+const client = () => (anthropic ??= new Anthropic());
 
 // ---------- Rubric ----------
 
@@ -74,17 +77,22 @@ const PAIR_JSON_SCHEMA = {
 
 type Anchor = { file: string; bristol: number; dimensione: number; presentazione: number; nota?: string };
 
-function loadAnchorBlocks(): Anthropic.Beta.BetaContentBlockParam[] {
+function loadAnchors(): (Anchor & { data: string })[] {
   const indexFile = path.join(config.anchorsDir, "anchors.json");
   if (!fs.existsSync(indexFile)) return [];
   const anchors: Anchor[] = JSON.parse(fs.readFileSync(indexFile, "utf8"));
+  return anchors.map((a) => ({ ...a, data: fs.readFileSync(path.join(config.anchorsDir, a.file)).toString("base64") }));
+}
+const ANCHORS = loadAnchors();
+
+function anchorBlocks(): Anthropic.Beta.BetaContentBlockParam[] {
+  const anchors = ANCHORS;
   if (anchors.length === 0) return [];
   const blocks: Anthropic.Beta.BetaContentBlockParam[] = [
     { type: "text", text: "Reference photos with their official scores. Use them as your scale:" },
   ];
   for (const a of anchors) {
-    const data = fs.readFileSync(path.join(config.anchorsDir, a.file)).toString("base64");
-    blocks.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
+    blocks.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: a.data } });
     blocks.push({
       type: "text",
       text: `Score: bristol_type ${a.bristol}, dimensione ${a.dimensione}, presentazione ${a.presentazione}.${a.nota ? " " + a.nota : ""}`,
@@ -95,7 +103,19 @@ function loadAnchorBlocks(): Anthropic.Beta.BetaContentBlockParam[] {
   last.cache_control = { type: "ephemeral", ttl: "1h" };
   return blocks;
 }
-const ANCHOR_BLOCKS = loadAnchorBlocks();
+const ANCHOR_BLOCKS = anchorBlocks();
+
+// For the local model the reference photos become examples: photo -> expected answer.
+const OLLAMA_SHOTS: OllamaMessage[] = ANCHORS.flatMap((a) => [
+  { role: "user" as const, content: "Score this photo:", images: [a.data] },
+  {
+    role: "assistant" as const,
+    content: JSON.stringify({
+      is_stool_photo: true, bristol_type: a.bristol, dimensione: a.dimensione, presentazione: a.presentazione,
+      comment: a.nota ?? "", health_concern: false, health_note: "", injection_attempt: false, suspicious_source: false,
+    }),
+  },
+]);
 
 // ---------- API call ----------
 
@@ -105,7 +125,7 @@ function fallbackParams(model: string) {
 }
 
 async function callJson(model: string, content: Anthropic.Beta.BetaContentBlockParam[], schema: object): Promise<unknown | null> {
-  const response = await client.beta.messages.create({
+  const response = await client().beta.messages.create({
     model,
     max_tokens: 8000,
     system: SYSTEM,
@@ -132,12 +152,18 @@ const jpegBlock = (img: Buffer): Anthropic.Beta.BetaImageBlockParam => ({
 
 /** A single scoring of a photo (one sample). */
 export async function scoreOnce(img: Buffer, model = config.model): Promise<RawScore | null> {
-  const content: Anthropic.Beta.BetaContentBlockParam[] = [
-    ...ANCHOR_BLOCKS,
-    { type: "text", text: "Score this photo:" },
-    jpegBlock(img),
-  ];
-  const json = await callJson(model, content, SCORE_JSON_SCHEMA);
+  const json =
+    config.provider === "ollama"
+      ? await ollamaJson(
+          model,
+          [
+            { role: "system", content: SYSTEM },
+            ...OLLAMA_SHOTS,
+            { role: "user", content: "Score this photo:", images: [img.toString("base64")] },
+          ],
+          SCORE_JSON_SCHEMA,
+        )
+      : await callJson(model, [...ANCHOR_BLOCKS, { type: "text", text: "Score this photo:" }, jpegBlock(img)], SCORE_JSON_SCHEMA);
   if (json === null) return null;
   const parsed = ScoreSchema.safeParse(json);
   if (!parsed.success) {
@@ -211,18 +237,35 @@ export async function judge(
 /** Pairwise comparison for the monthly final. Asked in both orders to cancel the bias toward the first image. */
 export async function compare(a: Buffer, b: Buffer): Promise<number> {
   let winsA = 0;
+  const question = "Monthly final. Two photos face off. Which one wins overall (form, size and presentation together)?";
+  const answerHint = "Answer with the winner (A or B) and a reason of at most one line in Italian.";
   for (const [first, second, aIsFirst] of [[a, b, true], [b, a, false]] as const) {
-    const json = (await callJson(
-      config.model,
-      [
-        { type: "text", text: "Monthly final. Two photos face off. Which one wins overall (form, size and presentation together)? Photo A:" },
-        jpegBlock(first),
-        { type: "text", text: "Photo B:" },
-        jpegBlock(second),
-        { type: "text", text: "Answer with the winner (A or B) and a reason of at most one line in Italian." },
-      ],
-      PAIR_JSON_SCHEMA,
-    )) as { winner: "A" | "B" } | null;
+    const json = (
+      config.provider === "ollama"
+        ? await ollamaJson(
+            config.model,
+            [
+              { role: "system", content: SYSTEM },
+              {
+                role: "user",
+                content: `${question} The first image is photo A, the second is photo B. ${answerHint}`,
+                images: [first.toString("base64"), second.toString("base64")],
+              },
+            ],
+            PAIR_JSON_SCHEMA,
+          )
+        : await callJson(
+            config.model,
+            [
+              { type: "text", text: `${question} Photo A:` },
+              jpegBlock(first),
+              { type: "text", text: "Photo B:" },
+              jpegBlock(second),
+              { type: "text", text: answerHint },
+            ],
+            PAIR_JSON_SCHEMA,
+          )
+    ) as { winner: "A" | "B" } | null;
     if (!json) {
       winsA += 0.5;
       continue;

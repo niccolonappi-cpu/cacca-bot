@@ -3,6 +3,7 @@
  *   npm run importa -- "WhatsApp Chat - Gruppo.zip"
  * Scores the new photos in the export, updates the leaderboard and writes the message to paste into the group.
  */
+import "./errori.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

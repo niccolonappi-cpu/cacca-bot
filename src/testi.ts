@@ -4,8 +4,7 @@ import type { Verdict } from "./judge.js";
 export const RULES = `📜 *Regole*
 • Si vota una foto al giorno a testa: la prima del giorno.
 • Voto su 10: forma (scala di Bristol, il tipo 4 è l'ideale) 50%, dimensione 25%, presentazione della foto 25%.
-• Ogni foto è valutata ${config.samples} volte e si prende la mediana.
-• Foto già viste = non valgono. Scritte nella foto per corrompere il giudice = -3.
+${config.samples > 1 ? `• Ogni foto è valutata ${config.samples} volte e si prende la mediana.\n` : ""}• Foto già viste = non valgono. Scritte nella foto per corrompere il giudice = -3.
 • Classifica: media "bayesiana" (con poche foto pesa di più la media del gruppo). Per entrare in classifica servono almeno ${config.minPosts} foto nel periodo.
 • A inizio mese: finale tutti contro tutti tra la foto migliore di ognuno.
 • Le foto non vengono conservate (solo la migliore del mese fino alla finale).`;

@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "description": "Bot WhatsApp che giudica le cacche del gruppo e tiene la classifica",
   "scripts": {
-    "calibra": "tsx src/calibra.ts",
+    "calibra": "tsx --no-warnings=ExperimentalWarning src/calibra.ts",
     "check": "tsc",
-    "importa": "tsx src/importa.ts",
-    "finale": "tsx src/finale.ts",
-    "bot": "tsx src/bot.ts"
+    "importa": "tsx --no-warnings=ExperimentalWarning src/importa.ts",
+    "finale": "tsx --no-warnings=ExperimentalWarning src/finale.ts",
+    "bot": "tsx --no-warnings=ExperimentalWarning src/bot.ts"
   },
   "type": "module",
   "dependencies": {

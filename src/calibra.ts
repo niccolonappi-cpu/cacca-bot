@@ -7,9 +7,11 @@
  * In the folder, optionally, voti.csv with one line per vote:  photoA.jpg,photoB.jpg,A   (or B)
  * Output: stability of each model (std dev between repeats) and agreement with the group (Spearman).
  */
+import "./errori.js";
 import fs from "node:fs";
 import path from "node:path";
 import { prepareForJudge } from "./image.js";
+import { config } from "./config.js";
 import { aggregate, scoreOnce, type RawScore } from "./judge.js";
 
 const [dir, ...modelsArg] = process.argv.slice(2);
@@ -17,8 +19,12 @@ if (!dir) {
   console.error("Uso: npm run calibra -- <cartella-foto> [modello ...]");
   process.exit(1);
 }
-const models = modelsArg.length ? modelsArg : ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
-const REPEATS = 3;
+const models = modelsArg.length
+  ? modelsArg
+  : config.provider === "ollama"
+    ? [config.model]
+    : ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
+const REPEATS = config.provider === "ollama" ? 1 : 3; // the local model at temperature 0 always answers the same
 
 const files = fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort();
 const images = new Map<string, Buffer>();
@@ -114,7 +120,7 @@ for (const model of models) {
     return Math.sqrt(t.reduce((a, b) => a + (b - m) ** 2, 0) / (t.length - 1));
   });
   const meanSd = sds.reduce((a, b) => a + b, 0) / (sds.length || 1);
-  let line = `\n${model}: deviazione tra ripetizioni ${meanSd.toFixed(2)} punti (obiettivo < 0.5), rifiuti/non valide ${refusals}`;
+  let line = `\n${model}: ` + (REPEATS > 1 ? `deviazione tra ripetizioni ${meanSd.toFixed(2)} punti (obiettivo < 0.5), ` : "") + `rifiuti/non valide ${refusals}`;
 
   if (human) {
     const common = files.filter((f) => human.has(f) && totalsByFile.get(f)!.length);
