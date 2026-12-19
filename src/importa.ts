@@ -21,10 +21,17 @@ if (!file || !fs.existsSync(file)) {
 }
 
 const exp = openExport(file);
-const photos = parsePhotoMessages(exp.chatText, (name) => exp.readFile(name) !== null).filter((p) => p.day >= config.startDate);
+const allPhotos = parsePhotoMessages(exp.chatText, (name) => exp.readFile(name) !== null);
+const photos = allPhotos.filter((p) => p.day >= config.startDate);
+if (allPhotos.length === 0) {
+  console.error('Nella chat non ho trovato foto. Hai esportato con "Allega media" / "Includi file multimediali"?');
+  process.exit(1);
+}
 if (photos.length === 0) {
+  const first = allPhotos[0].day, last = allPhotos[allPhotos.length - 1].day;
   console.error(
-    `Nessuna foto dal ${config.startDate} in poi. Hai esportato con "Allega media"? Se le date sembrano sbagliate prova DATE_ORDER=mdy nel file .env.`,
+    `Ho trovato ${allPhotos.length} foto, dal ${first} al ${last}, ma la gara parte dal ${config.startDate} (START_DATE nel file .env), quindi non ne conta nessuna.\n` +
+      `Per una prova metti per esempio START_DATE=${first} nel file .env. Se queste date ti sembrano sbagliate, prova DATE_ORDER=mdy.`,
   );
   process.exit(1);
 }
