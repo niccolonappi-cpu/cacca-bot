@@ -11,7 +11,8 @@ Bot per il gruppo WhatsApp: valuta ogni foto con un modello Claude, tiene la cla
 ## Installazione
 
 ```bash
-cd cacca-bot      # la cartella estratta dallo zip
+git clone https://github.com/niccolonappi-cpu/cacca-bot.git
+cd cacca-bot
 npm install
 cp .env.example .env      # poi metti la chiave API in .env
 npm start
