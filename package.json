@@ -5,9 +5,11 @@
   "scripts": {
     "calibra": "tsx --no-warnings=ExperimentalWarning src/calibra.ts",
     "check": "tsc",
+    "classifica": "tsx --no-warnings=ExperimentalWarning src/classifica.ts",
     "importa": "tsx --no-warnings=ExperimentalWarning src/importa.ts",
     "finale": "tsx --no-warnings=ExperimentalWarning src/finale.ts",
-    "bot": "tsx --no-warnings=ExperimentalWarning src/bot.ts"
+    "bot": "tsx --no-warnings=ExperimentalWarning src/bot.ts",
+    "test": "tsx --no-warnings=ExperimentalWarning --test test/core.test.ts"
   },
   "type": "module",
   "dependencies": {
