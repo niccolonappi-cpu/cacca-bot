@@ -25,6 +25,10 @@ db.exec(`
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS posts_player_day ON posts(player_id, day);
+  CREATE TABLE IF NOT EXISTS seen (   -- photos already handled but not in the leaderboard (memes, extra photos, duplicates)
+    msg_id TEXT PRIMARY KEY,
+    reason TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -61,6 +65,16 @@ export function insertPost(p: Post) {
     `INSERT INTO posts(player_id, msg_id, day, month, hash, bristol, forma, dimensione, presentazione, penalty, total)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(p.player_id, p.msg_id, p.day, p.month, p.hash, p.bristol, p.forma, p.dimensione, p.presentazione, p.penalty, p.total);
+}
+
+export function isKnown(msgId: string): boolean {
+  return !!(
+    db.prepare("SELECT 1 FROM posts WHERE msg_id = ?").get(msgId) || db.prepare("SELECT 1 FROM seen WHERE msg_id = ?").get(msgId)
+  );
+}
+
+export function markSeen(msgId: string, reason: string) {
+  db.prepare("INSERT OR IGNORE INTO seen(msg_id, reason) VALUES (?, ?)").run(msgId, reason);
 }
 
 export function hasPostOnDay(playerId: string, day: string): boolean {

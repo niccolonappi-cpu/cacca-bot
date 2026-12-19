@@ -13,10 +13,10 @@ import makeWASocket, {
 import pino from "pino";
 import qrcode from "qrcode-terminal";
 import { config } from "./config.js";
-import { allHashes, bestOfMonth, db, getMeta, hasPostOnDay, insertPost, playerName, setMeta, upsertPlayer } from "./db.js";
-import { dHash, hamming, prepareForJudge } from "./image.js";
-import { aggregate, judge, type Verdict } from "./judge.js";
-import { bestDir, formatStandings, runFinal, standings } from "./leaderboard.js";
+import { getMeta, isKnown, markSeen, playerName, setMeta, upsertPlayer } from "./db.js";
+import { bestDir, formatStandings, previousMonth, runFinal, standings } from "./leaderboard.js";
+import { scorePhoto } from "./punteggio.js";
+import { RULES, verdictText } from "./testi.js";
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? "warn" });
 let sock: WASocket | null = null;
@@ -27,34 +27,8 @@ let connected = false;
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: config.timezone, year: "numeric", month: "2-digit", day: "2-digit" });
 const dayOf = (d: Date) => dayFmt.format(d); // YYYY-MM-DD
 const monthOf = (d: Date) => dayOf(d).slice(0, 7);
-function previousMonth(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-}
 
 // ---------- Messages ----------
-
-const RULES = `📜 *Regole*
-• Si vota una foto al giorno a testa: la prima del giorno. Le altre ricevono un voto "fuori gara".
-• Voto su 10: forma (scala di Bristol, il tipo 4 è l'ideale) 50%, dimensione 25%, presentazione della foto 25%.
-• Ogni foto è valutata ${config.samples} volte e si prende la mediana.
-• Foto già viste o inoltrate = non valgono. Scritte nella foto per corrompere il giudice = -3.
-• Classifica: media "bayesiana" (con poche foto pesa di più la media del gruppo). Per entrare in classifica servono almeno ${config.minPosts} foto nel periodo.
-• A inizio mese: finale tutti contro tutti tra la foto migliore di ognuno.
-• Le foto non vengono conservate (solo la migliore del mese fino alla finale).
-
-Comandi: !classifica · !io · !regole`;
-
-function verdictText(name: string, v: Verdict, outOfCompetition = false): string {
-  const lines = [
-    `💩 *${v.total.toFixed(1)}/10* per ${name}${outOfCompetition ? " _(fuori gara: conta solo la prima foto del giorno)_" : ""}`,
-    `Bristol ${v.bristol} · forma ${v.forma} · dimensione ${v.dimensione} · presentazione ${v.presentazione}`,
-    `_${v.comment}_`,
-  ];
-  if (v.penalty) lines.push(`🚨 Tentata corruzione del giudice: -${v.penalty}`);
-  if (v.suspicious) lines.push("🤨 Il giudice ha qualche dubbio che la foto sia originale.");
-  return lines.join("\n");
-}
 
 async function reply(msg: WAMessage, text: string) {
   await sock?.sendMessage(msg.key.remoteJid!, { text }, { quoted: msg });
@@ -63,55 +37,33 @@ async function reply(msg: WAMessage, text: string) {
 // ---------- Photos ----------
 
 async function handlePhoto(msg: WAMessage, playerId: string, name: string, dmJid: string) {
-  if (db.prepare("SELECT 1 FROM posts WHERE msg_id = ?").get(msg.key.id!)) return; // already scored (redelivery)
+  if (isKnown(msg.key.id!)) return; // already handled (redelivery)
   if (normalizeMessageContent(msg.message)?.imageMessage?.contextInfo?.isForwarded) {
+    markSeen(msg.key.id!, "forwarded");
     await reply(msg, "↪️ Foto inoltrata: non vale, deve essere scattata e mandata da te.");
     return;
   }
 
   const original = (await downloadMediaMessage(msg, "buffer", {}, { logger, reuploadRequest: sock!.updateMediaMessage })) as Buffer;
-  const img = await prepareForJudge(original);
-  const hash = await dHash(img);
-
-  if (allHashes().some((h) => hamming(h.hash, hash) <= config.dupThreshold)) {
-    await reply(msg, "♻️ Questa foto l'ho già vista: non vale.");
-    return;
-  }
-
   const when = new Date(Number(msg.messageTimestamp ?? Date.now() / 1000) * 1000);
-  const day = dayOf(when);
-  const month = monthOf(when);
-  const alreadyToday = hasPostOnDay(playerId, day);
+  const out = await scorePhoto({ msgId: msg.key.id!, playerId, original, day: dayOf(when), judgeOutOfCompetition: true });
 
-  // Out-of-competition photos get a single sample (cheaper); valid ones get the full median.
-  const result = await judge(img, { samples: alreadyToday ? 1 : config.samples });
-  if (result.kind === "not_stool") return; // memes and other photos: silence
-  if (result.kind === "refused") {
-    await reply(msg, "🙈 Il giudice si rifiuta di guardare questa. Non valutata.");
-    return;
+  switch (out.kind) {
+    case "duplicate":
+      return reply(msg, "♻️ Questa foto l'ho già vista: non vale.");
+    case "refused":
+      return reply(msg, "🙈 Il giudice si rifiuta di guardare questa. Non valutata.");
+    case "already_seen":
+    case "not_stool":
+      return; // memes and other photos: silence
   }
-  const v = result.verdict;
+  if (!out.verdict) return;
+  await reply(msg, verdictText(name, out.verdict, out.kind === "out_of_competition"));
 
-  if (alreadyToday) {
-    await reply(msg, verdictText(name, v, true));
-  } else {
-    insertPost({
-      player_id: playerId, msg_id: msg.key.id!, day, month, hash,
-      bristol: v.bristol, forma: v.forma, dimensione: v.dimensione, presentazione: v.presentazione,
-      penalty: v.penalty, total: v.total,
-    });
-    // Keep only the best photo of the month (for the final).
-    if (v.total >= (bestOfMonth(playerId, month) ?? 0)) {
-      fs.mkdirSync(bestDir(month), { recursive: true });
-      fs.writeFileSync(path.join(bestDir(month), encodeURIComponent(playerId) + ".jpg"), img);
-    }
-    await reply(msg, verdictText(name, v));
-  }
-
-  if (v.healthNote) {
+  if (out.verdict.healthNote) {
     // Privately, never in the group.
     await sock?.sendMessage(dmJid, {
-      text: `🩺 In privato, fuori dal gioco: ${v.healthNote}\n(Il bot non è un medico e può sbagliare.)`,
+      text: `🩺 In privato, fuori dal gioco: ${out.verdict.healthNote}\n(Il bot non è un medico e può sbagliare.)`,
     });
   }
 }
@@ -126,7 +78,7 @@ async function handleCommand(msg: WAMessage, text: string, playerId: string) {
       await reply(msg, `Chat: ${msg.key.remoteJid}\nTu: ${playerId}`);
       return;
     case "!regole":
-      await reply(msg, RULES);
+      await reply(msg, `${RULES}\n• Foto inoltrate = non valgono.\n\nComandi: !classifica · !io · !regole`);
       return;
     case "!classifica": {
       const month = monthOf(now);

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { config } from "./config.js";
-import { playerName, postsInPeriod } from "./db.js";
+import { bestOfMonth, playerName, postsInPeriod } from "./db.js";
 import { compare } from "./judge.js";
 
 export type Row = { id: string; name: string; n: number; avg: number; score: number; best: number; streak: number };
@@ -47,6 +47,11 @@ function longestStreak(days: string[]): number {
   return best;
 }
 
+export function previousMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
 const MEDALS = ["🥇", "🥈", "🥉"];
 
 export function formatStandings(title: string, all: Row[]): string {
@@ -83,8 +88,9 @@ export async function runFinal(month: string): Promise<string> {
       points.set(entries[j].id, points.get(entries[j].id)! + (2 - winsA));
     }
   }
-  const ranking = [...points.entries()].sort((a, b) => b[1] - a[1]);
-  const lines = ranking.map(([id, p], i) => `${MEDALS[i] ?? `${i + 1}.`} *${playerName(id)}*: ${p} punti`);
+  // Tie: the higher score of the best photo wins.
+  const ranking = [...points.entries()].sort((a, b) => b[1] - a[1] || (bestOfMonth(b[0], month) ?? 0) - (bestOfMonth(a[0], month) ?? 0));
+  const lines = ranking.map(([id, p], i) => `${MEDALS[i] ?? `${i + 1}.`} *${playerName(id)}*: ${p} ${p === 1 ? "punto" : "punti"}`);
 
   // The photos aren't needed anymore: delete them.
   fs.rmSync(dir, { recursive: true, force: true });

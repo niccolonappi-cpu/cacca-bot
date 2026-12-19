@@ -10,6 +10,7 @@ export const config = {
   effort: env("JUDGE_EFFORT", "low") as "low" | "medium" | "high",
   samples: Number(env("JUDGE_SAMPLES", "3")),
 
+  // --- Live bot only (src/bot.ts) ---
   // Group JID (…@g.us). Leave empty the first time and type !id in the group.
   groupJid: env("GROUP_JID"),
   // Who may use admin commands (ids printed by !id), comma separated.
@@ -18,6 +19,9 @@ export const config = {
   pairingNumber: env("PAIRING_NUMBER"),
 
   timezone: env("TIMEZONE", "Europe/Rome"),
+  // Export: photos before this day are ignored; date order in the chat file (dmy for Italian phones, mdy for US).
+  startDate: env("START_DATE", "2027-01-01"),
+  dateOrder: env("DATE_ORDER", "dmy") as "dmy" | "mdy",
   // Shrinks the leaderboard average toward the group mean (higher = harsher on people with few posts).
   bayesC: Number(env("BAYES_C", "5")),
   // Minimum photos in the period to appear in the leaderboard.

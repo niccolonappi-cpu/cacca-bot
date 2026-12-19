@@ -1,47 +1,61 @@
 # cacca-bot
 
-Bot per il gruppo WhatsApp: valuta ogni foto con un modello Claude, tiene la classifica del mese e dell'anno e a inizio mese fa la finale tutti contro tutti.
+Classifica delle cacche del gruppo WhatsApp: un modello Claude vota ogni foto, il programma tiene la classifica del mese e dell'anno e a inizio mese fa la finale tutti contro tutti.
+
+Nel gruppo non entra nessun bot. Una volta a settimana esporti la chat dal telefono, lanci un comando sul computer e incolli nel gruppo il messaggio che ti prepara.
 
 ## Cosa serve
 
-- **Un numero di scorta** con WhatsApp installato su un telefono qualsiasi (anche vecchio). Il bot si collega come "dispositivo collegato" di quel numero. **Mai il numero principale di qualcuno**: il bot usa una libreria non ufficiale (Baileys) e WhatsApp può bannare il numero.
-- **Una chiave API di Anthropic** (console.anthropic.com, sezione API Keys) con un po' di credito.
-- **Un computer sempre acceso** con Node 22.13 o più recente: un Raspberry Pi, un VPS da pochi euro al mese o un PC che resta acceso.
+- Un PC o un Mac (non deve restare acceso, serve solo quando aggiorni la classifica).
+- Una chiave API di Anthropic: su console.anthropic.com vai in API Keys e crea una chiave. Ricarica un po' di credito, bastano pochi euro per iniziare.
 
-## Installazione
+## Installazione (una volta sola)
 
-```bash
-git clone https://github.com/niccolonappi-cpu/cacca-bot.git
-cd cacca-bot
-npm install
-cp .env.example .env      # poi metti la chiave API in .env
-npm start
-```
+1. Installa **Node.js** (versione LTS) da nodejs.org.
+2. Apri il Terminale (Mac) o il Prompt dei comandi (Windows) e scrivi:
 
-1. Al primo avvio compare un QR: sul telefono del numero di scorta apri WhatsApp > Dispositivi collegati > Collega un dispositivo e inquadralo. (Su un server senza schermo puoi mettere il numero in `PAIRING_NUMBER` e usare il codice al posto del QR.)
-2. Aggiungi il numero di scorta al gruppo.
-3. Nel gruppo scrivi `!id`. Il bot risponde con l'id della chat e il tuo.
-4. In `.env` metti l'id della chat in `GROUP_JID` e il tuo id in `ADMIN_IDS`, poi riavvia.
+   ```bash
+   git clone https://github.com/niccolonappi-cpu/cacca-bot.git
+   cd cacca-bot
+   npm install
+   ```
 
-Per tenerlo acceso anche dopo un riavvio del computer: `npx pm2 start "npm start" --name cacca-bot && npx pm2 save`.
+   Se `git` non c'è, su GitHub premi *Code > Download ZIP*, estrai la cartella ed entraci con `cd`.
+3. Copia `.env.example` in un nuovo file `.env` e incolla la chiave dopo `ANTHROPIC_API_KEY=`.
 
-## Come funziona
+## Ogni settimana
 
-- **Voto**: il modello indica il tipo della scala di Bristol, la dimensione e la presentazione della foto. Il totale lo calcola il codice: forma 50% (il Bristol 4 vale 10), dimensione 25%, presentazione 25%. Ogni foto è valutata 3 volte e si prende la mediana.
-- **Una foto al giorno a testa**: conta la prima. Le altre ricevono un voto "fuori gara" (valutate una volta sola, costano meno).
-- **Meme e altre foto**: se non è una cacca il bot sta zitto.
-- **Trucchi**: le foto inoltrate e quelle già viste (anche ricompresse) non valgono. Una scritta nella foto per corrompere il giudice costa -3 punti.
-- **Salute**: se il modello vede qualcosa che merita attenzione (sangue, feci nere o molto chiare) manda un messaggio **in privato**, mai nel gruppo.
-- **Classifica**: media bayesiana (con poche foto pesa di più la media del gruppo). Per entrare in classifica servono almeno `MIN_POSTS` foto (5 di default).
-- **Finale del mese**: il primo del mese il bot pubblica la classifica del mese passato. Poi la foto migliore di ognuno sfida tutte le altre, a coppie e in entrambi gli ordini.
-- **Privacy**: le foto non vengono salvate. Fa eccezione la migliore del mese di ognuno, che resta salvata fino alla finale e poi viene cancellata. Nel database restano solo i punteggi e un'impronta (hash) di ogni foto.
+1. **Sul telefono**, nella chat del gruppo:
+   - **iPhone**: tocca il nome del gruppo > *Esporta chat* > *Allega media*, poi mandalo al computer (AirDrop, mail, Drive).
+   - **Android**: ⋮ > *Altro* > *Esporta chat* > *Includi file multimediali*, poi mandalo al computer.
+2. **Sul computer**, dentro la cartella `cacca-bot`:
 
-Comandi: `!classifica`, `!io`, `!regole`, `!id`, `!finale [AAAA-MM]` (solo admin).
+   ```bash
+   npm run importa -- "percorso/del/file/WhatsApp Chat - Gruppo.zip"
+   ```
 
-## Prima del 1° gennaio: taratura
+   (Puoi anche trascinare il file nel Terminale dopo `--` per scrivere il percorso.)
+3. Il programma vota solo le foto nuove e stampa il messaggio da incollare nel gruppo: le migliori della settimana, la classifica del mese e dell'anno, e la finale quando un mese è finito. Lo stesso testo lo salva anche in `data/da-incollare.txt`.
 
-1. **Foto di riferimento** (consigliate): scegli 4-6 foto vecchie dalla chat, dalla peggiore alla migliore. Mettile in `anchors/` come `01.jpg`, `02.jpg` e così via, poi crea `anchors/anchors.json` partendo da `anchors.json.example` con i voti che il gruppo ritiene giusti. Il giudice le usa come metro, e così un 7 di marzo vale quanto un 7 di gennaio.
-2. **Test dei modelli**: metti 40-60 foto vecchie in una cartella. Se vuoi confrontare il giudice con il gruppo, aggiungi `voti.csv` con le sfide votate dagli amici, una per riga: `foto1.jpg,foto2.jpg,A` (o `B`). Poi lancia:
+Esporta sempre dallo **stesso telefono**: i giocatori sono riconosciuti dal nome con cui compaiono nella chat, e su un altro telefono i nomi dei contatti possono cambiare.
+
+Se un export copre settimane già importate non succede niente di male: le foto già votate vengono saltate.
+
+## Regole
+
+- **Voto**: il modello indica il tipo della scala di Bristol, la dimensione e la presentazione della foto. Il totale lo calcola il programma: forma 50% (il Bristol 4 vale 10), dimensione 25%, presentazione 25%. Ogni foto è valutata 3 volte e si prende la mediana.
+- **Una foto al giorno a testa**: conta la prima, le altre non vengono votate.
+- **Meme e altre foto**: ignorati.
+- **Trucchi**: le foto già viste (anche ricompresse) non valgono. Una scritta nella foto per corrompere il giudice costa -3 punti.
+- **Classifica**: media bayesiana (con poche foto pesa di più la media del gruppo). Per entrare in classifica servono almeno 5 foto nel periodo.
+- **Finale del mese**: la foto migliore di ognuno sfida tutte le altre, a coppie e in entrambi gli ordini. In caso di parità vince chi ha la foto con il voto più alto.
+- **Salute**: se il modello vede qualcosa che merita attenzione (sangue, feci nere o molto chiare) lo scrive **solo nel terminale**, mai nel messaggio per il gruppo. Sta a te dirlo in privato alla persona.
+- **Privacy**: le foto non vengono copiate. Fa eccezione la migliore del mese di ognuno, che resta salvata fino alla finale e poi viene cancellata. Nel database restano solo i punteggi e un'impronta (hash) di ogni foto.
+
+## Prima del 1° gennaio: taratura (consigliata)
+
+1. **Foto di riferimento**: scegli 4-6 foto vecchie dalla chat, dalla peggiore alla migliore. Mettile in `anchors/` come `01.jpg`, `02.jpg` e così via, poi crea `anchors/anchors.json` partendo da `anchors.json.example` con i voti che il gruppo ritiene giusti. Il giudice le usa come metro, e così un 7 di marzo vale quanto un 7 di gennaio.
+2. **Scelta del modello**: metti 40-60 foto vecchie in una cartella. Se vuoi confrontare il giudice con il gruppo, aggiungi `voti.csv` con le sfide votate dagli amici, una per riga: `foto1.jpg,foto2.jpg,A` (o `B`). Poi lancia:
 
    ```bash
    npm run calibra -- cartella-foto
@@ -51,7 +65,7 @@ Comandi: `!classifica`, `!io`, `!regole`, `!id`, `!finale [AAAA-MM]` (solo admin
 
 ## Costi indicativi
 
-Circa 3.000 foto l'anno per 8 persone, 3 valutazioni a foto: con Haiku 5.5 pochi euro l'anno, con Sonnet 5.5 circa 100-150 €, con Opus 5.5 (quello di default) di più. Divisi in 8, comunque poco.
+Circa 2.500 foto in gara l'anno per 8 persone, 3 valutazioni a foto: con Haiku 5.5 pochi euro l'anno, con Sonnet 5.5 circa 100 €, con Opus 5.5 (quello di default) di più. Divisi in 8, comunque poco.
 
 ## Impostazioni (.env)
 
@@ -60,7 +74,14 @@ Circa 3.000 foto l'anno per 8 persone, 3 valutazioni a foto: con Haiku 5.5 pochi
 | `JUDGE_MODEL` | `claude-opus-5-5` | Modello giudice |
 | `JUDGE_EFFORT` | `low` | Quanto ragiona prima di votare |
 | `JUDGE_SAMPLES` | `3` | Valutazioni per foto |
+| `START_DATE` | `2027-01-01` | Le foto prima di questo giorno non contano |
+| `DATE_ORDER` | `dmy` | Ordine delle date nella chat (`mdy` se il telefono è in inglese USA) |
 | `MIN_POSTS` | `5` | Foto minime per la classifica |
 | `BAYES_C` | `5` | Quanto pesa la media del gruppo |
 | `DUP_THRESHOLD` | `20` | Sensibilità foto doppie (su 256) |
-| `TIMEZONE` | `Europe/Rome` | Per decidere quando cambia il giorno |
+
+Altri comandi: `npm run finale -- 2027-01` rifà a mano la finale di un mese.
+
+## In alternativa: bot automatico nel gruppo
+
+`npm run bot` avvia un bot che risponde subito a ogni foto nel gruppo (vedi `src/bot.ts` e le voci "bot" in `.env.example`). Usa una libreria non ufficiale di WhatsApp e va collegato a un numero dedicato, perché quel numero rischia il ban. Il computer deve restare sempre acceso.
