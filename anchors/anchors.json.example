@@ -1,0 +1,5 @@
+[
+  { "file": "01.jpg", "bristol": 4, "dimensione": 6, "presentazione": 7, "nota": "Riferimento: ottima, foto pulita" },
+  { "file": "02.jpg", "bristol": 6, "dimensione": 4, "presentazione": 3, "nota": "Riferimento: mediocre, foto mossa" },
+  { "file": "03.jpg", "bristol": 2, "dimensione": 8, "presentazione": 5 }
+]
