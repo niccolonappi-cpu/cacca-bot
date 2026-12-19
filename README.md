@@ -80,7 +80,10 @@ Se un export copre settimane già importate non succede niente di male: le foto 
 | `BAYES_C` | `5` | Quanto pesa la media del gruppo |
 | `DUP_THRESHOLD` | `20` | Sensibilità foto doppie (su 256) |
 
-Altri comandi: `npm run finale -- 2027-01` rifà a mano la finale di un mese.
+Altri comandi:
+- `npm run classifica` stampa la classifica del mese e dell'anno corrente senza dover importare una chat (`npm run classifica -- 2027-01` o `npm run classifica -- 2027` per un periodo specifico).
+- `npm run finale -- 2027-01` rifà a mano la finale di un mese.
+- `npm run check` e `npm test` controllano tipi e test automatici (per chi modifica il codice).
 
 ## In alternativa: giudice Claude (a pagamento)
 
