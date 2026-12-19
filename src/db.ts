@@ -89,6 +89,29 @@ export function allHashes(): { hash: string; player_id: string; day: string }[] 
   return db.prepare("SELECT hash, player_id, day FROM posts").all() as any;
 }
 
+export type PostRow = {
+  day: string;
+  month: string;
+  name: string;
+  bristol: number;
+  forma: number;
+  dimensione: number;
+  presentazione: number;
+  penalty: number;
+  total: number;
+};
+
+export function allPosts(): PostRow[] {
+  return db
+    .prepare(
+      `SELECT p.day, p.month, COALESCE(pl.name, p.player_id) AS name, p.bristol, p.forma, p.dimensione, p.presentazione, p.penalty, p.total
+       FROM posts p
+       LEFT JOIN players pl ON pl.id = p.player_id
+       ORDER BY p.day, p.id`,
+    )
+    .all() as unknown as PostRow[];
+}
+
 export function postsInPeriod(prefix: string): { player_id: string; total: number; day: string }[] {
   // prefix "2027" = whole year, "2027-03" = one month
   return db.prepare("SELECT player_id, total, day FROM posts WHERE day LIKE ? ORDER BY day").all(`${prefix}%`) as any;

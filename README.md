@@ -89,6 +89,7 @@ Se un export copre settimane già importate non succede niente di male: le foto 
 
 Altri comandi:
 - `npm run classifica` stampa la classifica del mese e dell'anno corrente senza dover importare una chat (`npm run classifica -- 2027-01` o `npm run classifica -- 2027` per un periodo specifico).
+- `npm run esporta` salva tutti i voti in `data/classifica.csv` (o in un percorso a scelta: `npm run esporta -- backup.csv`).
 - `npm run finale -- 2027-01` rifà a mano la finale di un mese.
 - `npm run check` e `npm test` controllano tipi e test automatici (per chi modifica il codice).
 

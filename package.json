@@ -6,6 +6,7 @@
     "calibra": "tsx --no-warnings=ExperimentalWarning src/calibra.ts",
     "check": "tsc",
     "classifica": "tsx --no-warnings=ExperimentalWarning src/classifica.ts",
+    "esporta": "tsx --no-warnings=ExperimentalWarning src/esporta.ts",
     "importa": "tsx --no-warnings=ExperimentalWarning src/importa.ts",
     "finale": "tsx --no-warnings=ExperimentalWarning src/finale.ts",
     "bot": "tsx --no-warnings=ExperimentalWarning src/bot.ts",

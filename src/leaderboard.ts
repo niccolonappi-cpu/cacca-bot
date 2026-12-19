@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { config } from "./config.js";
-import { bestOfMonth, playerName, postsInPeriod } from "./db.js";
+import { bestOfMonth, playerName, postsInPeriod, type PostRow } from "./db.js";
 import { compare } from "./judge.js";
 
 export type Row = { id: string; name: string; n: number; avg: number; score: number; best: number; streak: number };
@@ -64,6 +64,19 @@ export function formatStandings(title: string, all: Row[]): string {
   if (rows.length === 0) lines.push(`Nessuno ha ancora ${config.minPosts} foto.`);
   if (waiting.length) lines.push(`_In attesa (meno di ${config.minPosts} foto): ${waiting.map((r) => `${r.name} ${r.n}`).join(", ")}_`);
   return `*${title}*\n${lines.join("\n")}`;
+}
+
+const csvCell = (value: string | number): string => {
+  const s = String(value);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export function formatPostsCsv(rows: PostRow[]): string {
+  const header = "giorno,mese,giocatore,bristol,forma,dimensione,presentazione,penalita,totale";
+  const body = rows.map((r) =>
+    [r.day, r.month, r.name, r.bristol, r.forma, r.dimensione, r.presentazione, r.penalty, r.total].map(csvCell).join(","),
+  );
+  return [header, ...body].join("\n") + "\n";
 }
 
 // ---------- Monthly final ----------
