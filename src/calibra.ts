@@ -15,7 +15,7 @@ import { config } from "./config.js";
 import { aggregate, scoreOnce, type RawScore } from "./judge.js";
 
 const [dir, ...modelsArg] = process.argv.slice(2);
-if (!dir) {
+if (!dir || !fs.existsSync(dir)) {
   console.error("Uso: npm run calibra -- <cartella-foto> [modello ...]");
   process.exit(1);
 }
@@ -27,12 +27,17 @@ const models = modelsArg.length
 const REPEATS = config.provider === "ollama" ? 1 : 3; // the local model at temperature 0 always answers the same
 
 const files = fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort();
+if (files.length === 0) {
+  console.error(`Nessuna immagine trovata in ${dir}.`);
+  process.exit(1);
+}
 const images = new Map<string, Buffer>();
 for (const f of files) images.set(f, await prepareForJudge(fs.readFileSync(path.join(dir, f))));
 
 // ---------- Group votes -> Bradley-Terry strengths ----------
 
 function bradleyTerry(votes: [string, string, "A" | "B"][]): Map<string, number> {
+  if (votes.length === 0) return new Map();
   const items = [...new Set(votes.flatMap(([a, b]) => [a, b]))];
   const wins = new Map(items.map((i) => [i, 0]));
   const games = new Map<string, number>(); // "a|b" -> number of matches
@@ -72,6 +77,7 @@ function rank(xs: number[]): number[] {
   return r;
 }
 function spearman(a: number[], b: number[]): number {
+  if (a.length < 2 || a.length !== b.length) return Number.NaN;
   const ra = rank(a), rb = rank(b);
   const ma = ra.reduce((s, x) => s + x, 0) / ra.length, mb = rb.reduce((s, x) => s + x, 0) / rb.length;
   let num = 0, da = 0, db = 0;
@@ -80,16 +86,27 @@ function spearman(a: number[], b: number[]): number {
     da += (ra[i] - ma) ** 2;
     db += (rb[i] - mb) ** 2;
   }
+  if (da === 0 || db === 0) return Number.NaN;
   return num / Math.sqrt(da * db);
 }
 
+function parseVotes(text: string): [string, string, "A" | "B"][] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"))
+    .map((l, idx) => {
+      const parts = l.split(",").map((s) => s.trim());
+      const winner = parts[2]?.toUpperCase();
+      if (parts.length !== 3 || !parts[0] || !parts[1] || (winner !== "A" && winner !== "B")) {
+        throw new Error(`Riga non valida in voti.csv (${idx + 1}): "${l}" (usa: fotoA.jpg,fotoB.jpg,A oppure B).`);
+      }
+      return [parts[0], parts[1], winner] as [string, string, "A" | "B"];
+    });
+}
+
 const votesFile = path.join(dir, "voti.csv");
-const human = fs.existsSync(votesFile)
-  ? bradleyTerry(
-      fs.readFileSync(votesFile, "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
-        .map((l) => l.split(",").map((s) => s.trim()) as [string, string, "A" | "B"]),
-    )
-  : null;
+const human = fs.existsSync(votesFile) ? bradleyTerry(parseVotes(fs.readFileSync(votesFile, "utf8"))) : null;
 
 // ---------- Scoring ----------
 
@@ -126,7 +143,8 @@ for (const model of models) {
     const common = files.filter((f) => human.has(f) && totalsByFile.get(f)!.length);
     const med = (t: number[]) => [...t].sort((a, b) => a - b)[Math.floor(t.length / 2)];
     const rho = spearman(common.map((f) => med(totalsByFile.get(f)!)), common.map((f) => human.get(f)!));
-    line += `, accordo con il gruppo (Spearman) ${rho.toFixed(2)} su ${common.length} foto (obiettivo >= 0.6)`;
+    const rhoText = Number.isFinite(rho) ? rho.toFixed(2) : "n/d";
+    line += `, accordo con il gruppo (Spearman) ${rhoText} su ${common.length} foto (obiettivo >= 0.6)`;
   }
   console.log(line);
 }

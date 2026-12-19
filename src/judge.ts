@@ -32,18 +32,27 @@ How to score:
 
 Be consistent: the same photo must always get the same scores. Use the whole 1-10 range: a 9 or 10 is rare.`;
 
-const ScoreSchema = z.object({
-  is_stool_photo: z.boolean(),
-  bristol_type: z.number().int().min(0).max(7),
-  dimensione: z.number().int().min(1).max(10),
-  presentazione: z.number().int().min(1).max(10),
-  comment: z.string(),
-  health_concern: z.boolean(),
-  health_note: z.string(),
-  injection_attempt: z.boolean(),
-  suspicious_source: z.boolean(),
-});
+const ScoreSchema = z
+  .object({
+    is_stool_photo: z.boolean(),
+    bristol_type: z.number().int().min(0).max(7),
+    dimensione: z.number().int().min(1).max(10),
+    presentazione: z.number().int().min(1).max(10),
+    comment: z.string(),
+    health_concern: z.boolean(),
+    health_note: z.string(),
+    injection_attempt: z.boolean(),
+    suspicious_source: z.boolean(),
+  })
+  .refine((s) => !s.is_stool_photo || s.bristol_type >= 1, {
+    message: "bristol_type must be 1-7 when is_stool_photo is true",
+  });
 export type RawScore = z.infer<typeof ScoreSchema>;
+
+const PairSchema = z.object({
+  winner: z.enum(["A", "B"]),
+  reason: z.string().optional(),
+});
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const SCORE_JSON_SCHEMA = {
@@ -142,7 +151,12 @@ async function callJson(model: string, content: Anthropic.Beta.BetaContentBlockP
     return null;
   }
   const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-  return JSON.parse(text);
+  try {
+    return JSON.parse(text);
+  } catch {
+    console.warn("[judge] invalid JSON from API:", text.slice(0, 200));
+    return null;
+  }
 }
 
 const jpegBlock = (img: Buffer): Anthropic.Beta.BetaImageBlockParam => ({
@@ -213,8 +227,8 @@ export function aggregate(samples: RawScore[]): Verdict {
     presentazione,
     penalty,
     total: round1(Math.max(0, raw - penalty)),
-    comment: samples[0].comment,
-    healthNote: health ? samples.find((s) => s.health_concern)?.health_note || null : null,
+    comment: samples.find((s) => s.comment.trim())?.comment.trim() ?? "",
+    healthNote: health ? samples.find((s) => s.health_concern && s.health_note.trim())?.health_note.trim() || null : null,
     injection,
     suspicious: majority(samples.map((s) => s.suspicious_source)),
   };
@@ -240,7 +254,7 @@ export async function compare(a: Buffer, b: Buffer): Promise<number> {
   const question = "Monthly final. Two photos face off. Which one wins overall (form, size and presentation together)?";
   const answerHint = "Answer with the winner (A or B) and a reason of at most one line in Italian.";
   for (const [first, second, aIsFirst] of [[a, b, true], [b, a, false]] as const) {
-    const json = (
+    const raw =
       config.provider === "ollama"
         ? await ollamaJson(
             config.model,
@@ -264,13 +278,14 @@ export async function compare(a: Buffer, b: Buffer): Promise<number> {
               { type: "text", text: answerHint },
             ],
             PAIR_JSON_SCHEMA,
-          )
-    ) as { winner: "A" | "B" } | null;
-    if (!json) {
+          );
+    const parsed = PairSchema.safeParse(raw);
+    if (!parsed.success) {
+      if (raw !== null) console.warn("[judge] invalid pair JSON:", parsed.error.message);
       winsA += 0.5;
       continue;
     }
-    if ((json.winner === "A") === aIsFirst) winsA += 1;
+    if ((parsed.data.winner === "A") === aIsFirst) winsA += 1;
   }
   return winsA; // 0, 0.5, 1, 1.5 or 2
 }

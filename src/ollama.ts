@@ -29,17 +29,25 @@ export async function ollamaJson(model: string, messages: OllamaMessage[], schem
   let text = "";
   let buffer = "";
   const decoder = new TextDecoder();
+  const consumeLine = (line: string) => {
+    if (!line.trim()) return;
+    let obj: { error?: string; message?: { content?: string } };
+    try {
+      obj = JSON.parse(line);
+    } catch {
+      throw new Error(`Risposta NDJSON non valida da Ollama: ${line.slice(0, 120)}`);
+    }
+    if (obj.error) throw new Error(`Ollama: ${obj.error}`);
+    text += obj.message?.content ?? "";
+  };
   for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
     buffer += decoder.decode(chunk, { stream: true });
     const lines = buffer.split("\n");
     buffer = lines.pop()!;
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const obj = JSON.parse(line);
-      if (obj.error) throw new Error(`Ollama: ${obj.error}`);
-      text += obj.message?.content ?? "";
-    }
+    for (const line of lines) consumeLine(line);
   }
+  buffer += decoder.decode();
+  if (buffer.trim()) consumeLine(buffer);
   try {
     return JSON.parse(text);
   } catch {
