@@ -37,7 +37,7 @@ async function reply(msg: WAMessage, text: string) {
 // ---------- Photos ----------
 
 async function handlePhoto(msg: WAMessage, playerId: string, name: string, dmJid: string) {
-  if (isKnown(msg.key.id!)) return; // already handled (redelivery)
+  if (!msg.key.id || isKnown(msg.key.id)) return; // already handled (redelivery)
   if (normalizeMessageContent(msg.message)?.imageMessage?.contextInfo?.isForwarded) {
     markSeen(msg.key.id!, "forwarded");
     await reply(msg, "↪️ Foto inoltrata: non vale, deve essere scattata e mandata da te.");
@@ -100,6 +100,7 @@ async function handleCommand(msg: WAMessage, text: string, playerId: string) {
     case "!finale": {
       if (!config.adminIds.includes(playerId)) return reply(msg, "Solo gli admin.");
       const month = arg ?? previousMonth(monthOf(now));
+      if (!/^\d{4}-\d{2}$/.test(month)) return reply(msg, "Uso: !finale AAAA-MM");
       await reply(msg, `⏳ Finale di ${month} in corso...`);
       await reply(msg, await runFinal(month));
       setMeta(`final:${month}`, "done");
@@ -136,8 +137,7 @@ async function onMessage(msg: WAMessage) {
 async function monthlyCheck() {
   if (!connected || !config.groupJid) return;
   const prev = previousMonth(monthOf(new Date()));
-  if (getMeta(`final:${prev}`)) return;
-  setMeta(`final:${prev}`, "running");
+  if (getMeta(`final:${prev}`) === "done") return;
   if (standings(prev).length === 0) return setMeta(`final:${prev}`, "done"); // empty month (e.g. before the start)
   const standingsText = formatStandings(`Classifica finale ${prev}`, standings(prev));
   await sock?.sendMessage(config.groupJid, { text: standingsText });

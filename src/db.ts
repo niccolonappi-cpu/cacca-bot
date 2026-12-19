@@ -15,7 +15,7 @@ db.exec(`
     msg_id        TEXT NOT NULL UNIQUE,
     day           TEXT NOT NULL,      -- YYYY-MM-DD in the group's timezone
     month         TEXT NOT NULL,      -- YYYY-MM
-    hash          TEXT NOT NULL,      -- 64-bit dHash, hex
+    hash          TEXT NOT NULL,      -- 256-bit dHash (16x16), hex
     bristol       INTEGER NOT NULL,
     forma         REAL NOT NULL,
     dimensione    REAL NOT NULL,

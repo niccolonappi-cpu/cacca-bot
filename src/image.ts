@@ -12,10 +12,16 @@ const N = 16; // 16x16 = 256 bits: toilet photos all look alike, a coarser hash 
  * Only the centre, where the subject is: on the whole photo, two photos of the same toilet would look identical.
  */
 export async function dHash(buf: Buffer): Promise<string> {
-  const img = sharp(buf).rotate();
-  const { width = 0, height = 0 } = await sharp(await img.toBuffer()).metadata();
-  const crop = { left: Math.round(width / 4), top: Math.round(height / 4), width: Math.round(width / 2), height: Math.round(height / 2) };
-  const px = await img.extract(crop).grayscale().resize(N + 1, N, { fit: "fill" }).raw().toBuffer();
+  const { data, info } = await sharp(buf).rotate().toBuffer({ resolveWithObject: true });
+  const cropW = Math.max(1, Math.round(info.width / 2));
+  const cropH = Math.max(1, Math.round(info.height / 2));
+  const crop = {
+    left: Math.min(Math.max(0, info.width - cropW), Math.round(info.width / 4)),
+    top: Math.min(Math.max(0, info.height - cropH), Math.round(info.height / 4)),
+    width: cropW,
+    height: cropH,
+  };
+  const px = await sharp(data).extract(crop).grayscale().resize(N + 1, N, { fit: "fill" }).raw().toBuffer();
   let bits = 0n;
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -26,6 +32,7 @@ export async function dHash(buf: Buffer): Promise<string> {
 }
 
 export function hamming(a: string, b: string): number {
+  if (!a || !b || a.length !== b.length) return Number.POSITIVE_INFINITY;
   let x = BigInt("0x" + a) ^ BigInt("0x" + b);
   let n = 0;
   while (x) {

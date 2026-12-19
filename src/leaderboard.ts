@@ -69,6 +69,7 @@ export function formatStandings(title: string, all: Row[]): string {
 // ---------- Monthly final ----------
 
 export const bestDir = (month: string) => path.join(config.dataDir, "best", month);
+export const playerFileName = (playerId: string) => encodeURIComponent(playerId).replace(/\*/g, "%2A") + ".jpg";
 
 /** Round robin among each player's best photo of the month, judged in pairs. */
 export async function runFinal(month: string): Promise<string> {

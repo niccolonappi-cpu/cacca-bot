@@ -4,7 +4,7 @@ import { config } from "./config.js";
 import { allHashes, bestOfMonth, hasPostOnDay, insertPost, isKnown, markSeen } from "./db.js";
 import { dHash, hamming, prepareForJudge } from "./image.js";
 import { judge, type Verdict } from "./judge.js";
-import { bestDir } from "./leaderboard.js";
+import { bestDir, playerFileName } from "./leaderboard.js";
 
 export type Outcome =
   | { kind: "already_seen" }
@@ -53,15 +53,16 @@ export async function scorePhoto(p: {
   }
 
   const month = p.day.slice(0, 7);
+  const prevBest = bestOfMonth(p.playerId, month);
   insertPost({
     player_id: p.playerId, msg_id: p.msgId, day: p.day, month, hash,
     bristol: v.bristol, forma: v.forma, dimensione: v.dimensione, presentazione: v.presentazione,
     penalty: v.penalty, total: v.total,
   });
   // Keep only the best photo of the month (for the final).
-  if (v.total >= (bestOfMonth(p.playerId, month) ?? 0)) {
+  if (prevBest === null || v.total > prevBest) {
     fs.mkdirSync(bestDir(month), { recursive: true });
-    fs.writeFileSync(path.join(bestDir(month), encodeURIComponent(p.playerId) + ".jpg"), img);
+    fs.writeFileSync(path.join(bestDir(month), playerFileName(p.playerId)), img);
   }
   return { kind: "scored", verdict: v };
 }
