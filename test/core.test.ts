@@ -14,10 +14,10 @@ process.env.BAYES_C = "5";
 process.env.JUDGE_PROVIDER = "ollama";
 
 const { parsePhotoMessages } = await import("../src/chat-export.js");
-const { db, insertPost, upsertPlayer } = await import("../src/db.js");
+const { allPosts, bestOfMonth, db, getMeta, hasPostOnDay, insertPost, isKnown, markSeen, setMeta, upsertPlayer } = await import("../src/db.js");
 const { hamming } = await import("../src/image.js");
 const { aggregate } = await import("../src/judge.js");
-const { formatStandings, previousMonth, standings } = await import("../src/leaderboard.js");
+const { formatPostsCsv, formatStandings, playerFileName, previousMonth, standings } = await import("../src/leaderboard.js");
 
 after(() => {
   db.close();
@@ -41,6 +41,20 @@ describe("chat-export", () => {
       { day: "2026-12-20", time: "09:05", sender: "Luigi Bianchi", file: "IMG-20261220-WA0001.jpg" },
     ]);
   });
+
+  it("strips BOM/isolate marks, supports hyphen dates and 12h AM/PM, and sorts chronologically", () => {
+    const existing = new Set(["late.jpg", "early.jpg"]);
+    const chat = [
+      "\ufeff21-12-26, 2:05\u202fPM - Mario Rossi: \u2068late.jpg\u2069 (file attached)",
+      "21/12/26, 12:15 AM - Luigi Bianchi: early.jpg (file attached)",
+    ].join("\n");
+
+    const parsed = parsePhotoMessages(chat, (name) => existing.has(name));
+    assert.deepEqual(parsed, [
+      { day: "2026-12-21", time: "00:15", sender: "Luigi Bianchi", file: "early.jpg" },
+      { day: "2026-12-21", time: "14:05", sender: "Mario Rossi", file: "late.jpg" },
+    ]);
+  });
 });
 
 describe("image.hamming", () => {
@@ -48,6 +62,11 @@ describe("image.hamming", () => {
     assert.equal(hamming("00", "00"), 0);
     assert.equal(hamming("00", "0f"), 4);
     assert.equal(hamming("ff", "00"), 8);
+  });
+
+  it("returns Infinity for empty or mismatched-length hashes", () => {
+    assert.equal(hamming("", "00"), Number.POSITIVE_INFINITY);
+    assert.equal(hamming("0", "00"), Number.POSITIVE_INFINITY);
   });
 });
 
@@ -117,6 +136,36 @@ describe("judge.aggregate", () => {
 
     assert.equal(verdict.total, 0);
   });
+
+  it("picks the first non-empty comment and health note", () => {
+    const verdict = aggregate([
+      {
+        is_stool_photo: true,
+        bristol_type: 4,
+        dimensione: 5,
+        presentazione: 5,
+        comment: "   ",
+        health_concern: true,
+        health_note: "",
+        injection_attempt: false,
+        suspicious_source: false,
+      },
+      {
+        is_stool_photo: true,
+        bristol_type: 4,
+        dimensione: 5,
+        presentazione: 5,
+        comment: "  Commento valido.  ",
+        health_concern: true,
+        health_note: "  Nota medica.  ",
+        injection_attempt: false,
+        suspicious_source: false,
+      },
+    ]);
+
+    assert.equal(verdict.comment, "Commento valido.");
+    assert.equal(verdict.healthNote, "Nota medica.");
+  });
 });
 
 describe("leaderboard", () => {
@@ -167,5 +216,55 @@ describe("leaderboard", () => {
   it("handles empty periods cleanly", () => {
     assert.equal(standings("2099-01").length, 0);
     assert.equal(formatStandings("Classifica 2099-01", []), "*Classifica 2099-01*\nAncora nessuna cacca in gara.");
+  });
+
+  it("escapes Windows-forbidden characters in playerFileName and round-trips", () => {
+    for (const id of ["Mario Rossi", "*Admin*", "a/b:c?d", "393331234567@s.whatsapp.net"]) {
+      const file = playerFileName(id);
+      assert.doesNotMatch(file, /[<>:"\\/|?*]/);
+      assert.equal(decodeURIComponent(file.slice(0, -4)), id);
+    }
+  });
+
+  it("exports posts to CSV with proper RFC 4180 escaping", () => {
+    upsertPlayer("special", 'Rossi, "Mario"');
+    insertPost({
+      player_id: "special",
+      msg_id: "s1",
+      day: "2027-02-01",
+      month: "2027-02",
+      hash: "1".repeat(64),
+      bristol: 4,
+      forma: 10,
+      dimensione: 7,
+      presentazione: 8,
+      penalty: 0,
+      total: 8.8,
+    });
+
+    const rows = allPosts().filter((r) => r.month === "2027-02");
+    assert.equal(rows.length, 1);
+    const csv = formatPostsCsv(rows);
+    assert.equal(
+      csv,
+      'giorno,mese,giocatore,bristol,forma,dimensione,presentazione,penalita,totale\n2027-02-01,2027-02,"Rossi, ""Mario""",4,10,7,8,0,8.8\n',
+    );
+  });
+});
+
+describe("db helpers", () => {
+  it("tracks seen messages, daily posts, bestOfMonth, and metadata", () => {
+    assert.equal(isKnown("seen-1"), false);
+    markSeen("seen-1", "not_stool");
+    assert.equal(isKnown("seen-1"), true);
+
+    assert.equal(hasPostOnDay("mario", "2027-01-01"), true);
+    assert.equal(hasPostOnDay("mario", "2027-01-03"), false);
+    assert.equal(bestOfMonth("mario", "2027-01"), 8);
+    assert.equal(bestOfMonth("mario", "2099-01"), null);
+
+    assert.equal(getMeta("final:2027-01"), undefined);
+    setMeta("final:2027-01", "done");
+    assert.equal(getMeta("final:2027-01"), "done");
   });
 });
