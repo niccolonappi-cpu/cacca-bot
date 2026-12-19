@@ -11,7 +11,11 @@ import { openExport, parsePhotoMessages } from "./chat-export.js";
 import { config } from "./config.js";
 import { getMeta, isKnown, setMeta, upsertPlayer } from "./db.js";
 import type { Verdict } from "./judge.js";
+import { spawn } from "node:child_process";
+import { copyToClipboard } from "./appunti.js";
 import { bestDir, formatStandings, runFinal, standings } from "./leaderboard.js";
+import { standingsImage } from "./podio.js";
+import { weeklyAwards } from "./premi.js";
 import { scorePhoto } from "./punteggio.js";
 
 const file = process.argv[2];
@@ -40,25 +44,35 @@ const scored: { name: string; day: string; v: Verdict }[] = [];
 const healthNotes: string[] = [];
 const counts: Record<string, number> = {};
 
-console.log(`${photos.length} foto nella chat dal ${config.startDate}. Valuto quelle nuove...`);
-for (const p of photos) {
-  upsertPlayer(p.sender, p.sender); // in an export the player is identified by the name shown in the chat
-  // Stable id for this message, so importing a longer export later doesn't score it twice.
-  const msgId = "exp:" + crypto.createHash("sha1").update(`${p.sender}|${p.day}|${p.time}|${p.file}`).digest("hex");
-  if (isKnown(msgId)) {
-    counts.already_seen = (counts.already_seen ?? 0) + 1;
-    continue;
-  }
+// Stable id for each message, so importing a longer export later doesn't score it twice.
+const withIds = photos.map((p) => ({
+  p,
+  msgId: "exp:" + crypto.createHash("sha1").update(`${p.sender}|${p.day}|${p.time}|${p.file}`).digest("hex"),
+}));
+for (const { p } of withIds) upsertPlayer(p.sender, p.sender); // in an export the player is identified by the name shown in the chat
+const todo = withIds.filter(({ msgId }) => !isKnown(msgId));
+counts.already_seen = withIds.length - todo.length;
+
+const fmtLeft = (ms: number) => (ms < 60_000 ? "meno di un minuto" : `circa ${Math.round(ms / 60_000)} min`);
+console.log(
+  todo.length
+    ? `${photos.length} foto nella chat dal ${config.startDate}, ${todo.length} da valutare. Puoi lasciarlo lavorare e fare altro.`
+    : `${photos.length} foto nella chat dal ${config.startDate}: nessuna nuova da valutare.`,
+);
+const t0 = Date.now();
+for (const [i, { p, msgId }] of todo.entries()) {
   const original = exp.readFile(p.file);
-  if (!original) continue;
-  const out = await scorePhoto({ msgId, playerId: p.sender, original, day: p.day, judgeOutOfCompetition: false });
-  counts[out.kind] = (counts[out.kind] ?? 0) + 1;
-  if (out.kind === "already_seen") continue;
-  process.stdout.write(out.kind === "scored" ? "💩" : ".");
-  if (out.kind === "scored") {
-    scored.push({ name: p.sender, day: p.day, v: out.verdict });
-    if (out.verdict.healthNote) healthNotes.push(`${p.sender} (${p.day}): ${out.verdict.healthNote}`);
+  if (original) {
+    const out = await scorePhoto({ msgId, playerId: p.sender, original, day: p.day, judgeOutOfCompetition: false });
+    counts[out.kind] = (counts[out.kind] ?? 0) + 1;
+    if (out.kind === "scored") {
+      scored.push({ name: p.sender, day: p.day, v: out.verdict });
+      if (out.verdict.healthNote) healthNotes.push(`${p.sender} (${p.day}): ${out.verdict.healthNote}`);
+    }
   }
+  const done = i + 1;
+  const left = ((Date.now() - t0) / done) * (todo.length - done);
+  process.stdout.write(`\r💩 ${done}/${todo.length} foto valutate${done < todo.length ? ` · ${fmtLeft(left)} alla fine` : ""}          `);
 }
 console.log("\n");
 
@@ -79,6 +93,8 @@ if (scored.length) {
   if (cheats.length) parts.push(`🚨 Tentata corruzione del giudice (-3): ${cheats.map((s) => s.name).join(", ")}`);
   const suspicious = scored.filter((s) => s.v.suspicious);
   if (suspicious.length) parts.push(`🤨 Dubbi sull'originalità della foto: ${suspicious.map((s) => s.name).join(", ")}`);
+  const awards = weeklyAwards(scored, lastDay);
+  if (awards) parts.push(awards);
 }
 
 // Months that are over and still have their final pending.
@@ -103,7 +119,20 @@ fs.writeFileSync(outFile, message, "utf8");
 console.log("────────── Da incollare nel gruppo ──────────\n");
 console.log(message);
 console.log("\n─────────────────────────────────────────────");
-console.log(`(Anche in ${outFile})`);
+console.log(
+  copyToClipboard(message, outFile)
+    ? `✅ Messaggio già copiato: apri il gruppo e incollalo. (È anche in ${outFile})`
+    : `(Anche in ${outFile})`,
+);
+
+const png = await standingsImage(month, standings(month));
+if (png) {
+  const imgFile = path.resolve(config.dataDir, "classifica.png");
+  fs.writeFileSync(imgFile, png);
+  console.log(`🖼️  Immagine della classifica da mandare nel gruppo: ${imgFile}`);
+  // On Windows, open the folder with the image already selected.
+  if (process.platform === "win32") spawn("explorer", [`/select,${imgFile}`], { detached: true, stdio: "ignore" }).unref();
+}
 const skipped = [
   counts.already_seen && `${counts.already_seen} già valutate`,
   counts.out_of_competition && `${counts.out_of_competition} fuori gara (non la prima del giorno)`,

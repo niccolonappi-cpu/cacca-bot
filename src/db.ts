@@ -81,6 +81,10 @@ export function hasPostOnDay(playerId: string, day: string): boolean {
   return !!db.prepare("SELECT 1 FROM posts WHERE player_id = ? AND day = ?").get(playerId, day);
 }
 
+export function daysOfPlayer(playerId: string): string[] {
+  return (db.prepare("SELECT DISTINCT day FROM posts WHERE player_id = ? ORDER BY day").all(playerId) as { day: string }[]).map((r) => r.day);
+}
+
 export function allHashes(): { hash: string; player_id: string; day: string }[] {
   return db.prepare("SELECT hash, player_id, day FROM posts").all() as any;
 }

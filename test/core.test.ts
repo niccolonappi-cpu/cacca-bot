@@ -169,3 +169,46 @@ describe("leaderboard", () => {
     assert.equal(formatStandings("Classifica 2099-01", []), "*Classifica 2099-01*\nAncora nessuna cacca in gara.");
   });
 });
+
+describe("premi e immagine", () => {
+  const verdict = (total: number, dimensione: number, presentazione: number, bristol = 4) => ({
+    bristol, forma: 10, dimensione, presentazione, penalty: 0, total,
+    comment: "", healthNote: null, injection: false, suspicious: false,
+  });
+
+  it("counts the streak still running today or yesterday", async () => {
+    const { currentStreak } = await import("../src/premi.js");
+    // mario has posts on 2027-01-01, 02 and 04 (inserted above)
+    assert.equal(currentStreak("mario", "2027-01-02"), 2);
+    assert.equal(currentStreak("mario", "2027-01-03"), 2);
+    assert.equal(currentStreak("mario", "2027-01-04"), 1);
+    assert.equal(currentStreak("luigi", "2027-01-03"), 0);
+  });
+
+  it("gives awards only with at least 3 people", async () => {
+    const { weeklyAwards } = await import("../src/premi.js");
+    const two = [
+      { name: "A", day: "2027-01-01", v: verdict(8, 5, 5) },
+      { name: "B", day: "2027-01-01", v: verdict(6, 5, 5) },
+      { name: "A", day: "2027-01-02", v: verdict(7, 5, 5) },
+    ];
+    assert.equal(weeklyAwards(two, "2027-01-02"), null);
+
+    const three = [
+      ...two,
+      { name: "C", day: "2027-01-02", v: verdict(5, 9, 8, 6) },
+    ];
+    const text = weeklyAwards(three, "2027-01-02")!;
+    assert.match(text, /Il Colosso\*: C \(dimensione 9\)/);
+    assert.match(text, /Fotografo della settimana\*: C \(presentazione 8\)/);
+    assert.match(text, /Lo Stakanovista\*: A \(2 foto in gara\)/);
+    assert.match(text, /Cucchiaio di legno\*: C \(5\.0\)/);
+  });
+
+  it("draws the leaderboard image", async () => {
+    const { standingsImage } = await import("../src/podio.js");
+    assert.equal(await standingsImage("2099-01", []), null);
+    const png = await standingsImage("2027-01", standings("2027-01"));
+    assert.ok(png && png.subarray(1, 4).toString() === "PNG");
+  });
+});

@@ -12,6 +12,10 @@ Un PC o un Mac con almeno 8 GB di RAM. Non deve restare acceso: serve solo quand
 
 ## Installazione (una volta sola)
 
+**Su Windows, la via facile**: installa Node.js (nodejs.org, versione LTS) e Ollama (ollama.com), scarica questo progetto da GitHub con *Code > Download ZIP*, estrai la cartella e fai **doppio clic su `installa.bat`**. Fa tutto da solo: librerie, file delle impostazioni e download del giudice.
+
+Su Mac, o se preferisci farlo a mano:
+
 1. Installa **Node.js** (versione LTS) da nodejs.org.
 2. Installa **Ollama** da ollama.com e aprilo.
 3. Nel Terminale (Mac) o nel Prompt dei comandi (Windows) scarica il modello giudice (circa 3 GB, una volta sola):
@@ -34,14 +38,16 @@ Un PC o un Mac con almeno 8 GB di RAM. Non deve restare acceso: serve solo quand
 1. **Sul telefono**, nella chat del gruppo:
    - **iPhone**: tocca il nome del gruppo > *Esporta chat* > *Allega media*, poi mandalo al computer (AirDrop, mail, Drive).
    - **Android**: ⋮ > *Altro* > *Esporta chat* > *Includi file multimediali*, poi mandalo al computer.
-2. **Sul computer**, con Ollama aperto, dentro la cartella `cacca-bot`:
+2. **Sul computer**, con Ollama aperto:
+   - **Windows**: trascina lo zip sopra **`importa.bat`**.
+   - **Mac** (o a mano), dentro la cartella del progetto: `npm run importa -- "percorso/del/file.zip"` (puoi trascinare il file nel Terminale dopo `--`).
 
-   ```bash
-   npm run importa -- "percorso/del/file/WhatsApp Chat - Gruppo.zip"
-   ```
+   Vota solo le foto nuove e ti dice quante ne mancano e quanto ci vorrà.
+3. Alla fine:
+   - il **messaggio per il gruppo è già copiato**: apri WhatsApp e incolla. Ci sono le migliori della settimana, i premi, la classifica del mese e dell'anno e la finale quando un mese è finito. È salvato anche in `data/da-incollare.txt`;
+   - c'è l'**immagine della classifica** con il podio, in `data/classifica.png`, da mandare nel gruppo come foto. Su Windows si apre da sola la cartella con l'immagine già selezionata.
 
-   (Puoi anche trascinare il file nel Terminale dopo `--` per scrivere il percorso.)
-3. Il programma vota solo le foto nuove e stampa il messaggio da incollare nel gruppo: le migliori della settimana, la classifica del mese e dell'anno, e la finale quando un mese è finito. Lo stesso testo lo salva anche in `data/da-incollare.txt`.
+Per vedere la classifica senza importare niente: doppio clic su `classifica.bat`, oppure `npm run classifica`.
 
 Esporta sempre dallo **stesso telefono**: i giocatori sono riconosciuti dal nome con cui compaiono nella chat, e su un altro telefono i nomi dei contatti possono cambiare.
 
@@ -54,6 +60,7 @@ Se un export copre settimane già importate non succede niente di male: le foto 
 - **Meme e altre foto**: ignorati.
 - **Trucchi**: le foto già viste (anche ricompresse) non valgono. Una scritta nella foto per corrompere il giudice costa -3 punti.
 - **Classifica**: media bayesiana (con poche foto pesa di più la media del gruppo). Per entrare in classifica servono almeno 5 foto nel periodo.
+- **Premi della settimana** (se hanno partecipato almeno 3 persone): il Colosso (la più grossa), il Fotografo (la foto più bella), il Cecchino (più Bristol 4), lo Stakanovista (più foto in gara), la Serie in corso (giorni di fila) e il Cucchiaio di legno (il voto più basso).
 - **Finale del mese**: la foto migliore di ognuno sfida tutte le altre, a coppie e in entrambi gli ordini. In caso di parità vince chi ha la foto con il voto più alto.
 - **Salute**: se il modello vede qualcosa che merita attenzione (sangue, feci nere o molto chiare) lo scrive **solo nel terminale**, mai nel messaggio per il gruppo. Sta a te dirlo in privato alla persona.
 - **Privacy**: le foto restano sul tuo computer e non vengono copiate. Fa eccezione la migliore del mese di ognuno, che resta salvata fino alla finale e poi viene cancellata. Nel database restano solo i punteggi e un'impronta (hash) di ogni foto.
